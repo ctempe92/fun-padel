@@ -832,7 +832,7 @@ function renderEdit() {
 }
 function renderSection() {
   const s = $("#sec"); if (!s) return;
-  s.innerHTML = edTab === "infos" ? secInfos() : edTab === "joueurs" ? secJoueurs() : edTab === "format" ? secFormat() : edTab === "classement" ? secClassement() : edTab === "vote" ? secVote() : secSuivi();
+  s.innerHTML = `<div id="sec-pb"></div>` + (edTab === "infos" ? secInfos() : edTab === "joueurs" ? secJoueurs() : edTab === "format" ? secFormat() : edTab === "classement" ? secClassement() : edTab === "vote" ? secVote() : secSuivi());
   majCalculs();
 }
 function renderBar() {
@@ -1087,9 +1087,21 @@ function majCalculs() {
   const ex = $("#cl-ex");
   if (ex) ex.textContent = CL.expliquer(c.classement, c.score_cible, c.classement.moyenne === "oui" || (c.classement.moyenne === "auto" && planInegal())) + exempleBonus();
   majBarre();
+  majResume();
   document.querySelectorAll(".subnav .dot").forEach(d => d.remove());
   const pbTabs = new Set(problemes().map(x => x[0]));
   document.querySelectorAll('.subnav [data-act="etab"]').forEach(b => { if (pbTabs.has(b.dataset.v)) b.insertAdjacentHTML("beforeend", `<span class="dot" title="À compléter"></span>`); });
+}
+/* Encadré en haut de l'onglet : ce qu'il reste à faire dans cet onglet.
+   Dans « Joueurs », doublons et sexe inconnu sont déjà détaillés sous la liste. */
+function majResume() {
+  const el = $("#sec-pb"); if (!el) return;
+  const l = problemes().filter(([k, m]) => k === edTab && !(k === "joueurs" && (m.startsWith("Noms en double") || m.startsWith("Tournoi mixte"))));
+  if (!l.length) { el.innerHTML = ""; return; }
+  const rouge = l.some(([k, , b]) => k === "infos" || b);
+  el.innerHTML = `<div class="plerr${rouge ? " rouge" : ""}" role="alert" style="margin:0 0 12px"><b class="t">${plural(l.length, "point")} à compléter dans cet onglet</b><ul>
+    ${l.map(([k, m, b]) => `<li><span class="tag${k === "infos" || b ? " dup" : ""}">${k === "infos" || b ? "Bloquant" : "À faire"}</span>${esc(m)}</li>`).join("")}</ul>
+    ${rouge ? `<p class="help" style="margin:6px 0 0;font-size:12.5px">« Bloquant » : à corriger avant de pouvoir enregistrer.</p>` : ""}</div>`;
 }
 function planInegal() { const a = lastAnalyse; return a ? a.min !== a.max : false; }
 function exempleBonus() {
