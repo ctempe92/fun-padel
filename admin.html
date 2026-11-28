@@ -470,6 +470,19 @@ a.btn{text-decoration:none}
 .spinner{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-3px}
 @keyframes spin{to{transform:rotate(360deg)}}
 .vres .bar{grid-template-columns:minmax(0,1.3fr) 1fr 28px}
+.plbox{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:stretch}
+.plhead{display:grid;grid-template-columns:minmax(0,1fr) 98px;gap:8px;font-size:13px;color:var(--muted);font-weight:700}
+.plhead span:last-child{text-align:center;white-space:nowrap;font-size:12px}
+.plbox textarea{width:100%;min-height:300px;border:1.5px solid var(--hair);background:var(--surface);border-radius:12px;padding:8px 12px;font:inherit;font-size:16px;line-height:36px;color:var(--ink);resize:vertical;white-space:pre;overflow-wrap:normal;overflow-x:auto}
+.plbox textarea:focus{border-color:var(--court);outline:none}
+.gcol{width:98px;border:1.5px solid var(--hair);background:var(--surface-2);border-radius:12px;overflow:hidden;position:relative}
+.gcol .gin{position:absolute;left:0;right:0;top:0;padding:8px 0 80px}
+.grow{height:36px;display:flex;align-items:center;justify-content:center;gap:4px}
+.grow.unk{background:color-mix(in srgb,var(--warn) 16%,transparent)}
+.grow button{width:38px;height:28px;border-radius:8px;border:1px solid var(--hair);background:var(--surface);font-weight:800;font-size:13px;color:var(--muted);padding:0}
+.grow button[aria-pressed="true"]{background:var(--court);border-color:var(--court);color:#fff}
+.grow button[data-v="F"][aria-pressed="true"]{background:var(--live);border-color:var(--live)}
+.grow button:disabled{opacity:.6}
 .glist{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;margin-top:10px}
 .gitem{display:flex;align-items:center;gap:8px;justify-content:space-between;border:1px solid var(--hair);border-radius:12px;padding:5px 5px 5px 10px;background:var(--surface)}
 .gitem.unk{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,var(--surface))}
@@ -839,24 +852,29 @@ function secInfos() {
 function secJoueurs() {
   const c = ed.cfg;
   return `<section class="card"><h2>Joueurs</h2>
-    <p class="lead">Un joueur par ligne, au format « Prénom Nom ». Vous pouvez coller une liste depuis Excel ou un message.${verrou() ? " Des scores ont été saisis : vous pouvez corriger l'orthographe des noms, mais plus en ajouter ou en retirer." : ""}</p>
-    <div class="field"><label for="f-pl">Liste des joueurs</label><textarea id="f-pl" rows="12" data-f="joueurs" spellcheck="false" placeholder="Marie Dupont&#10;Paul Martin&#10;…">${esc(ed.joueursTxt)}</textarea><p class="help" id="pl-info"></p></div>
+    <p class="lead">Un joueur par ligne, au format « Prénom Nom ». Vous pouvez coller une liste depuis Excel ou un message. À droite, le sexe est deviné d'après le prénom : touchez H ou F pour corriger.${c.mixte ? " <b>Tournoi mixte</b> : chaque équipe associe un homme et une femme." : ""}${verrou() ? " Des scores ont été saisis : vous pouvez corriger l'orthographe des noms, mais plus en ajouter ou en retirer." : ""}</p>
+    <div class="field"><div class="plhead"><label for="f-pl">Liste des joueurs</label><span>Homme / Femme</span></div>
+      <div class="plbox"><textarea id="f-pl" rows="12" wrap="off" data-f="joueurs" spellcheck="false" placeholder="Marie Dupont&#10;Paul Martin&#10;…">${esc(ed.joueursTxt)}</textarea>
+        <div class="gcol" id="gcol" aria-label="Sexe des joueurs"><div class="gin" id="genres"></div></div></div>
+      <p class="help" id="pl-info"></p></div>
     <div class="row" style="margin-top:8px"><button class="btn ghost small" type="button" data-act="sortpl">Trier par ordre alphabétique</button></div>
     </section>
-    ${c.mixte ? `<section class="card"><h2>Hommes et femmes</h2>
-      <p class="lead">Tournoi mixte : chaque équipe associe un homme et une femme. Le sexe est deviné d'après le prénom ; touchez H ou F pour corriger.${verrou() ? " Des scores ont été saisis : le planning est verrouillé." : ""}</p>
-      <p class="info" id="g-info" style="margin:0"></p>
-      <div id="genres"></div></section>` : `<p class="note">Pour un tournoi mixte (un homme et une femme par équipe), choisissez « Mixte » dans l'onglet <button class="linkbtn" type="button" data-act="etab" data-v="format" style="padding:0">Format et planning</button>.</p>`}`;
+    ${c.mixte ? "" : `<p class="note">Pour un tournoi mixte (un homme et une femme par équipe), choisissez « Mixte » dans l'onglet <button class="linkbtn" type="button" data-act="etab" data-v="format" style="padding:0">Format et planning</button>.</p>`}`;
 }
+/* Colonne H / F alignée ligne à ligne sur la liste (une ligne vide reste vide) */
 function listeGenres() {
-  const c = ed.cfg, L = verrou() ? " disabled" : "";
-  return `<div class="glist">${c.joueurs.map((n, i) => {
-    const g = genreDe(n);
-    return `<div class="gitem${g ? "" : " unk"}"><span class="gn" title="${esc(n)}">${esc(n)}</span><div class="hf" role="group" aria-label="Sexe de ${esc(n)}">
-      <button type="button" data-act="genre" data-i="${i}" data-v="H" title="Homme" aria-pressed="${g === "H"}"${L}>H</button>
-      <button type="button" data-act="genre" data-i="${i}" data-v="F" title="Femme" aria-pressed="${g === "F"}"${L}>F</button></div></div>`;
-  }).join("")}</div>`;
+  const L = verrou() ? " disabled" : "";
+  let i = 0;
+  return ed.joueursTxt.split(/\r?\n/).map(ligne => {
+    const n = cleanName(ligne);
+    if (!n || i >= ed.cfg.joueurs.length) return `<div class="grow"></div>`;
+    const k = i++, g = genreDe(n);
+    return `<div class="grow${g ? "" : " unk"}" role="group" aria-label="Sexe de ${esc(n)}">
+      <button type="button" data-act="genre" data-i="${k}" data-v="H" title="Homme" aria-pressed="${g === "H"}"${L}>H</button>
+      <button type="button" data-act="genre" data-i="${k}" data-v="F" title="Femme" aria-pressed="${g === "F"}"${L}>F</button></div>`;
+  }).join("");
 }
+function synchroGenres() { const t = $("#f-pl"), g = $("#gcol"); if (t && g) g.scrollTop = t.scrollTop; }
 function secFormat() {
   const c = ed.cfg, L = verrou() ? " disabled" : "";
   const genres = c.mixte ? genresListe() : null, n = c.joueurs.length;
@@ -1005,15 +1023,14 @@ function majCalculs() {
   const sl = $("#slug-link"); if (sl) sl.innerHTML = `Lien : <b>${esc(SITE)}?t=${esc(ed.slug || "…")}</b>`;
   const pi = $("#pl-info");
   if (pi) {
-    const d = doublons(c.joueurs), g = c.mixte ? compteGenres() : null;
-    pi.innerHTML = `${plural(c.joueurs.length, "joueur")}${g ? ` · ${plural(g.h, "homme")} · ${plural(g.f, "femme")}${g.inc.length ? ` · <span style="color:var(--warn);font-weight:700">${g.inc.length} à préciser</span>` : ""}` : ""}${d.length ? ` · <span style="color:var(--live);font-weight:700">en double : ${esc(d.join(", "))}</span>` : ""}`;
+    const d = doublons(c.joueurs), g = compteGenres();
+    pi.innerHTML = `${plural(c.joueurs.length, "joueur")}${c.joueurs.length ? ` · ${plural(g.h, "homme")} · ${plural(g.f, "femme")}${g.inc.length ? ` · <span style="color:var(--warn);font-weight:700">${g.inc.length} à préciser</span>` : ""}${c.mixte && !g.inc.length && g.h !== g.f ? ` · effectifs inégaux : ${g.h > g.f ? "les femmes" : "les hommes"} joueront un peu plus souvent` : ""}` : ""}${d.length ? ` · <span style="color:var(--live);font-weight:700">en double : ${esc(d.join(", "))}</span>` : ""}`;
   }
-  const gl = $("#genres"); if (gl) gl.innerHTML = listeGenres();
-  const gi = $("#g-info"), gs = $("#g-sum");
-  if (gi || gs) {
+  const gl = $("#genres"); if (gl) { gl.innerHTML = listeGenres(); synchroGenres(); }
+  const gs = $("#g-sum");
+  if (gs) {
     const g = compteGenres();
     const txt = `<b>${plural(g.h, "homme")}</b> et <b>${plural(g.f, "femme")}</b>${g.inc.length ? ` · <span style="color:var(--warn);font-weight:700">${g.inc.length} à préciser : ${esc(g.inc.join(", "))}</span>` : ""}.`;
-    if (gi) gi.innerHTML = txt + (g.h !== g.f && !g.inc.length ? ` Effectifs inégaux : ${g.h > g.f ? "les femmes" : "les hommes"} joueront un peu plus souvent.` : "");
     if (gs) gs.innerHTML = txt + ` <button class="linkbtn" type="button" data-act="etab" data-v="joueurs" style="padding:0">Vérifier les joueurs</button>`;
   }
   const gb = document.querySelector('[data-act="gen"]');
@@ -1200,6 +1217,7 @@ document.addEventListener("click", e => {
   else if (a === "delete") supprimer();
   else if (a === "hidephoto") masquerPhoto(id);
 });
+document.addEventListener("scroll", e => { if (e.target && e.target.id === "f-pl") synchroGenres(); }, true);
 window.addEventListener("beforeunload", e => { if (view === "edit" && dirty) { e.preventDefault(); e.returnValue = ""; } });
 
 async function boot() {
