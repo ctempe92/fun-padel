@@ -478,10 +478,10 @@ a.btn{text-decoration:none}
 .plbg .gin{position:absolute;left:0;right:0;top:0;padding:8px 0 80px}
 .brow{height:36px;display:flex}
 .brow span{width:40px;flex:none;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;border-right:1px solid var(--hair);font-size:13px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
-.brow.unk,.grow.unk{background:color-mix(in srgb,var(--warn) 22%,transparent)}
-.brow.dup,.grow.dup{background:color-mix(in srgb,var(--live) 18%,transparent)}
-.brow.unk span{color:var(--warn)} .brow.dup span{color:var(--live)}
-.grow.unk button{border-color:var(--warn)} .grow.dup button[aria-pressed="false"]{border-color:color-mix(in srgb,var(--live) 50%,transparent)}
+.grow.unk{background:color-mix(in srgb,var(--warn) 22%,transparent)}
+.brow.dup{background:color-mix(in srgb,var(--live) 18%,transparent)}
+.brow.dup span{color:var(--live)}
+.grow.unk button{border-color:var(--warn)}
 .plerr{margin:10px 0 0;border:1.5px solid var(--warn);background:color-mix(in srgb,var(--warn) 10%,var(--surface));border-radius:12px;padding:10px 12px;font-size:14px}
 .plerr.rouge{border-color:var(--live);background:color-mix(in srgb,var(--live) 8%,var(--surface))}
 .plerr b.t{display:block;margin-bottom:4px}
@@ -888,9 +888,9 @@ function lignesJoueurs() {
 }
 function majListe() {
   const bg = $("#plbg"), gc = $("#genres"); if (!bg || !gc) return;
-  const rows = lignesJoueurs(), L = verrou() ? " disabled" : "", cls = r => r.dup ? " dup" : !r.g ? " unk" : "";
-  bg.innerHTML = rows.map(r => r ? `<div class="brow${cls(r)}"><span>${r.k + 1}</span></div>` : `<div class="brow"><span></span></div>`).join("");
-  gc.innerHTML = rows.map(r => !r ? `<div class="grow"></div>` : `<div class="grow${cls(r)}" role="group" aria-label="Sexe de ${esc(r.n)}">
+  const rows = lignesJoueurs(), L = verrou() ? " disabled" : "";
+  bg.innerHTML = rows.map(r => r ? `<div class="brow${r.dup ? " dup" : ""}"><span>${r.k + 1}</span></div>` : `<div class="brow"><span></span></div>`).join("");
+  gc.innerHTML = rows.map(r => !r ? `<div class="grow"></div>` : `<div class="grow${r.g ? "" : " unk"}" role="group" aria-label="Sexe de ${esc(r.n)}">
       <button type="button" data-act="genre" data-i="${r.k}" data-v="H" title="Homme" aria-pressed="${r.g === "H"}"${L}>H</button>
       <button type="button" data-act="genre" data-i="${r.k}" data-v="F" title="Femme" aria-pressed="${r.g === "F"}"${L}>F</button></div>`).join("");
   const ok = rows.filter(Boolean), inc = ok.filter(r => !r.g), vus = new Set(), dups = ok.filter(r => r.dup && !vus.has(fold(r.n)) && vus.add(fold(r.n)));
