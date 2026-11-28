@@ -1,6 +1,6 @@
 /* Fun Padel : service worker minimal. Il rend le site installable et l'ouvre même sans réseau
    (avec les derniers scores connus). Les données Supabase ne passent jamais par ce cache. */
-const CACHE = "fun-padel-v1";
+const CACHE = "fun-padel-v2";
 const FICHIERS = ["./", "index.html", "admin.html", "config.js", "commun.js", "classement.js", "planning.js", "logo.svg", "icone-192.png", "manifest.webmanifest"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

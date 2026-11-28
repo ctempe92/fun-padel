@@ -17,8 +17,9 @@ Les organisateurs disposent d'un espace protégé (`admin.html`) pour créer les
 
 **Pour les organisateurs** (`admin.html`)
 - Créer, dupliquer, publier, archiver et supprimer des tournois. Chaque tournoi a son propre lien (`…/?t=nom-du-tournoi`). Le lien principal affiche le tournoi publié le plus récent.
-- Saisir les joueurs (copier-coller d'une liste), choisir le nombre de terrains, de tours, les horaires et le score à atteindre.
+- Saisir les joueurs (copier-coller d'une liste). Onglet **Format et planning** : terrains, horaires, score à atteindre, type d'équipes et nombre de tours, au même endroit.
 - **Générer le planning automatiquement** : partenaires tournants, jamais deux fois le même partenaire, nombre de matchs équilibré, adversaires variés.
+- **Tournoi mixte** : chaque équipe associe un homme et une femme. Le sexe de chaque joueur est deviné d'après son prénom et se corrige d'un geste (boutons H / F dans l'onglet Joueurs). Si les effectifs sont inégaux, le groupe le moins nombreux joue un peu plus souvent.
 - **Choisir le calcul du classement** : points + bonus victoire, victoires d'abord, barème championnat (avec bonus défensif) ou points marqués ; moyenne par match automatique quand tout le monde ne joue pas autant ; départages réglables.
 - Paramétrer le vote : catégories, titre, date et heure des résultats. Les organisateurs voient les résultats et les remarques à tout moment.
 - Suivi en direct : scores saisis, bulletins, photos ; retrait d'une photo ; remise à zéro après un test.
@@ -87,7 +88,7 @@ Conseil : faites un essai avec un tournoi de test, saisissez quelques scores dep
 ## À savoir
 
 - **Statuts** : un *brouillon* n'est visible que des organisateurs connectés ; *publié* = visible et ouvert aux saisies ; *archivé* = consultation seulement (plus de saisie de scores, de votes ni de photos).
-- **Pendant le tournoi** : les noms peuvent être corrigés à tout moment ; le nombre de joueurs, de terrains et le planning sont verrouillés dès qu'un score a été saisi. Le mode de classement peut être changé à tout moment, le site se met à jour tout seul.
+- **Pendant le tournoi** : les noms peuvent être corrigés à tout moment ; le nombre de joueurs, de terrains, le type d'équipes (mixte ou non) et le planning sont verrouillés dès qu'un score a été saisi. Le mode de classement peut être changé à tout moment, le site se met à jour tout seul.
 - **Confiance** : les participants peuvent saisir et corriger les scores, remplacer un joueur et publier des photos. Une correction ajoute une ligne, la plus récente fait foi.
 - **Vote** : un bulletin par nom et par tournoi, sans vérification d'identité. Les bulletins ne sont jamais lisibles : seuls les totaux sortent.
 - **Installer l'application** : sur iPhone, ouvrez le lien dans Safari, puis Partager > « Sur l'écran d'accueil ». Sur Android, ouvrez-le dans Chrome, puis menu > « Installer l'application ».

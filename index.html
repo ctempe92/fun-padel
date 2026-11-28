@@ -514,6 +514,7 @@ function renderHeader() {
   const facts = [];
   if (M.length) facts.push(`${hm(START_MIN)} – ${hm(startMin(NT) + PLAY)}`);
   facts.push(plural(nbTerrains(), "terrain"), plural(P.length, "joueur"), CIBLE ? `Matchs en ${CIBLE} points` : "Score libre");
+  if (c.mixte) facts.push("Mixte");
   $("#facts").innerHTML = facts.map(f => `<span>${esc(f)}</span>`).join("");
   document.body.style.setProperty("--ntabs", VOTE_ON ? 5 : 4);
   const vt = document.querySelector('.tab[data-tab="vote"]'); if (vt) vt.hidden = !VOTE_ON;
@@ -858,7 +859,7 @@ function openSub(pre) {
   $("#sheet-root").innerHTML = `<div class="backdrop" id="bd"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sub-t">
     <div class="grab"></div>
     <h3 id="sub-t">Remplacer un joueur</h3>
-    <p class="sub">Le remplaçant reprend les matchs du joueur absent à partir du tour choisi. Les points déjà marqués restent à l'absent.</p>
+    <p class="sub">Le remplaçant reprend les matchs du joueur absent à partir du tour choisi. Les points déjà marqués restent à l'absent.${T && T.config && T.config.mixte ? " Tournoi mixte : choisissez un remplaçant du même sexe." : ""}</p>
     <div class="form">
       <label for="sub-p">Joueur absent</label><select id="sub-p"><option value="">Choisir…</option>${opts}</select>
       <label for="sub-n">Remplaçant (prénom et nom)</label><input id="sub-n" type="text" maxlength="60" autocomplete="off" placeholder="Ex. Marie Dupont">

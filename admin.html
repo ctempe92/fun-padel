@@ -470,6 +470,16 @@ a.btn{text-decoration:none}
 .spinner{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-3px}
 @keyframes spin{to{transform:rotate(360deg)}}
 .vres .bar{grid-template-columns:minmax(0,1.3fr) 1fr 28px}
+.glist{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;margin-top:10px}
+.gitem{display:flex;align-items:center;gap:8px;justify-content:space-between;border:1px solid var(--hair);border-radius:12px;padding:5px 5px 5px 10px;background:var(--surface)}
+.gitem.unk{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,var(--surface))}
+.gitem .gn{font-weight:600;font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hf{display:flex;gap:4px;flex:none}
+.hf button{width:40px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--surface-2);font-weight:800;font-size:13.5px;color:var(--muted)}
+.hf button[aria-pressed="true"]{background:var(--court);border-color:var(--court);color:#fff}
+.hf button[data-v="F"][aria-pressed="true"]{background:var(--live);border-color:var(--live)}
+.hf button:disabled{opacity:.6}
+.card h3.sub2{margin:18px 0 8px;padding-top:14px;border-top:1px solid var(--hair)}
 details.more summary{cursor:pointer;color:var(--court);font-weight:700;font-size:14px}
 @media (prefers-color-scheme: dark){ details.more summary{color:#9cc2ff} }
 </style>
@@ -628,7 +638,7 @@ async function allerAccueil() {
   view = "home"; ed = null; dirty = false; render();
   try {
     const [t, a] = await Promise.all([
-      api("fun_padel_tournois?select=id,slug,nom,jour,statut,updated_at,config->terrains,config->joueurs&order=jour.desc,id.desc"),
+      api("fun_padel_tournois?select=id,slug,nom,jour,statut,updated_at,config->terrains,config->joueurs,config->mixte&order=jour.desc,id.desc"),
       api("fun_padel_admins?select=id,email,code,user_id,created_at&order=id.asc")]);
     tournois = t; admins = a;
   } catch (e) { if (e.message !== "session") toast("Chargement impossible : " + e.message); }
@@ -638,7 +648,7 @@ function renderHome() {
   const moi = uid();
   const list = tournois.length ? `<div class="tlist">${tournois.map(t => `<div class="titem">
       <div><div class="nm">${esc(t.nom)}<span class="st ${t.statut}">${STATUTS[t.statut]}</span></div>
-      <div class="sub">${esc(FP.dateLongue(t.jour, true))} · ${plural((t.joueurs || []).length, "joueur")} · ${plural(t.terrains || 0, "terrain")}</div></div>
+      <div class="sub">${esc(FP.dateLongue(t.jour, true))} · ${plural((t.joueurs || []).length, "joueur")} · ${plural(t.terrains || 0, "terrain")}${t.mixte ? " · mixte" : ""}</div></div>
       <div class="acts"><button class="btn primary small" type="button" data-act="open" data-id="${t.id}">Modifier</button>
         <a class="btn ghost small" href="./?t=${encodeURIComponent(t.slug)}" target="_blank" rel="noopener">Voir le site</a>
         <button class="btn ghost small" type="button" data-act="copylink" data-slug="${esc(t.slug)}">Copier le lien</button>
@@ -698,7 +708,7 @@ function nouveauConfig() {
   return {
     nom: "Fun Padel", club: "", date, debut: "14:00", fuseau: "Indian/Mauritius",
     terrains: 3, tours: 16, creneau: 14, jeu: 12, score_cible: 25,
-    joueurs: [], matchs: [], plan: null,
+    joueurs: [], mixte: false, genres: {}, matchs: [], plan: null,
     classement: clone(CL.REGLES_DEFAUT),
     vote: { actif: true, titre: "Fun Padel Awards", resultats_a: new Date(FP.versUtc(date, "17:30", "Indian/Mauritius")).toISOString(), categories: clone(CATS_ORIGINE) }
   };
@@ -707,9 +717,11 @@ function chargerEditeur(row) {
   const cfg = { ...nouveauConfig(), ...clone(row.config || {}) };
   cfg.classement = { ...CL.REGLES_DEFAUT, ...(cfg.classement || {}) };
   cfg.vote = { ...nouveauConfig().vote, ...(cfg.vote || {}) };
+  cfg.genres = cfg.genres && typeof cfg.genres === "object" ? cfg.genres : {};
   const v = cfg.vote.resultats_a ? FP.depuisUtc(Date.parse(cfg.vote.resultats_a), cfg.fuseau) : { date: cfg.date, heure: "17:30" };
   ed = { id: row.id || null, slug: row.slug || "", statut: row.statut || "brouillon", updated_at: row.updated_at || null, cfg, voteDate: v.date, voteHeure: v.heure, joueursTxt: (cfg.joueurs || []).join("\n") };
-  lastAnalyse = cfg.matchs && cfg.matchs.length ? PL.analyser(cfg.joueurs.length, cfg.matchs) : null;
+  const gPlan = cfg.plan && cfg.plan.mixte && cfg.plan.genres ? cfg.plan.genres.split("") : null;
+  lastAnalyse = cfg.matchs && cfg.matchs.length ? PL.analyser(cfg.joueurs.length, cfg.matchs, gPlan) : null;
   edScores = []; edPhotos = []; edResults = null; edLoaded = !ed.id; dirty = false;
 }
 function nouveauTournoi() {
@@ -747,18 +759,29 @@ const nbScores = () => Object.keys(scoresSaisis()).length;
 const verrou = () => edScores.length > 0;
 function planOk() {
   const c = ed.cfg, p = c.plan;
-  return !!(c.matchs && c.matchs.length && p && p.n === c.joueurs.length && p.terrains === c.terrains && p.tours === c.tours);
+  return !!(c.matchs && c.matchs.length && p && p.n === c.joueurs.length && p.terrains === c.terrains && p.tours === c.tours
+    && !!p.mixte === !!c.mixte && (!c.mixte || verrou() || p.genres === genresStr()));
 }
+/* Mixte : sexe de chaque joueur = choix de l'organisateur, sinon deviné d'après le prénom ("" = inconnu) */
+const genreDe = nom => (ed.cfg.genres || {})[fold(nom)] || PL.devinerGenre(nom);
+const genresListe = () => ed.cfg.joueurs.map(genreDe);
+const genresStr = () => genresListe().map(g => g || "?").join("");
+function compteGenres() { const g = genresListe(); return { h: g.filter(x => x === "H").length, f: g.filter(x => x === "F").length, inc: ed.cfg.joueurs.filter((_, i) => !g[i]) }; }
 function problemes() {
   const c = ed.cfg, l = [];
   if (cleanName(c.nom).length < 2) l.push(["infos", "Donnez un nom au tournoi."]);
   if (!/^[a-z0-9][a-z0-9-]{1,59}$/.test(ed.slug)) l.push(["infos", "L'adresse du tournoi doit contenir au moins 2 caractères (lettres minuscules, chiffres, tirets)."]);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(c.date || "")) l.push(["infos", "Choisissez la date du tournoi."]);
   if (!/^\d{2}:\d{2}$/.test(c.debut || "")) l.push(["infos", "Choisissez l'heure de début."]);
-  if (!(c.jeu > 0 && c.creneau >= c.jeu)) l.push(["infos", "La durée d'un créneau doit être supérieure ou égale à la durée de jeu."]);
+  if (!(c.jeu > 0 && c.creneau >= c.jeu)) l.push(["format", "La durée d'un créneau doit être supérieure ou égale à la durée de jeu.", true]);
   if (c.joueurs.length < 4) l.push(["joueurs", "Il faut au moins 4 joueurs."]);
-  const dbl = doublons(c.joueurs); if (dbl.length) l.push(["joueurs", `Noms en double : ${dbl.join(", ")}.`]);
-  if (!planOk()) l.push(["joueurs", c.matchs && c.matchs.length ? "Le planning ne correspond plus aux joueurs, terrains ou tours : régénérez-le." : "Générez le planning des matchs."]);
+  const dbl = doublons(c.joueurs); if (dbl.length) l.push(["joueurs", `Noms en double : ${dbl.join(", ")}.`, true]);
+  if (c.mixte && c.joueurs.length) {
+    const g = compteGenres();
+    if (g.inc.length) l.push(["joueurs", `Tournoi mixte : indiquez homme ou femme pour ${g.inc.join(", ")}.`]);
+    else if (g.h < 2 || g.f < 2) l.push(["format", "Un tournoi mixte demande au moins 2 hommes et 2 femmes."]);
+  }
+  if (!planOk()) l.push(["format", c.matchs && c.matchs.length ? "Le planning ne correspond plus aux joueurs, terrains, tours ou au type d'équipes : régénérez-le." : "Générez le planning des matchs."]);
   if (c.vote.actif) {
     if (!c.vote.categories.length) l.push(["vote", "Ajoutez au moins une catégorie de vote, ou désactivez le vote."]);
     if (c.vote.categories.some(x => cleanName(x.t || "").length < 2)) l.push(["vote", "Chaque catégorie de vote doit avoir un titre."]);
@@ -770,7 +793,7 @@ function doublons(list) { const seen = new Map(), d = new Set(); for (const n of
 
 function renderEdit() {
   const c = ed.cfg, pb = problemes(), tabsPb = new Set(pb.map(x => x[0]));
-  const tabs = [["infos", "Infos"], ["joueurs", "Joueurs et planning"], ["classement", "Classement"], ["vote", "Vote"], ["suivi", "Suivi"]];
+  const tabs = [["infos", "Infos"], ["joueurs", "Joueurs"], ["format", "Format et planning"], ["classement", "Classement"], ["vote", "Vote"], ["suivi", "Suivi"]];
   app.innerHTML = `
     <div class="edhead"><div><button class="linkbtn" type="button" data-act="home">← Tous les tournois</button>
       <h2>${esc(c.nom || "Nouveau tournoi")}<span class="st ${ed.statut}">${STATUTS[ed.statut]}</span></h2></div>
@@ -782,7 +805,7 @@ function renderEdit() {
 }
 function renderSection() {
   const s = $("#sec"); if (!s) return;
-  s.innerHTML = edTab === "infos" ? secInfos() : edTab === "joueurs" ? secJoueurs() : edTab === "classement" ? secClassement() : edTab === "vote" ? secVote() : secSuivi();
+  s.innerHTML = edTab === "infos" ? secInfos() : edTab === "joueurs" ? secJoueurs() : edTab === "format" ? secFormat() : edTab === "classement" ? secClassement() : edTab === "vote" ? secVote() : secSuivi();
   majCalculs();
 }
 function renderBar() {
@@ -811,44 +834,71 @@ function secInfos() {
       <div class="field"><label for="f-debut">Heure du premier match</label><input id="f-debut" type="time" data-f="debut" value="${esc(c.debut)}"></div>
       <div class="field"><label for="f-fz">Fuseau horaire</label><select id="f-fz" data-f="fuseau">${fz.map(f => opt(f[0], f[1], c.fuseau)).join("")}</select></div>
       <div class="field"><label for="f-slug">Adresse du tournoi</label><input id="f-slug" data-f="slug" value="${esc(ed.slug)}" maxlength="60" autocapitalize="off" spellcheck="false"><p class="help" id="slug-link"></p></div>
-    </div></section>
-    <section class="card"><h2>Format</h2>
-    <div class="grid3">
-      <div class="field"><label for="f-ter">Terrains</label><input id="f-ter" type="number" inputmode="numeric" min="1" max="20" data-f="terrains" data-t="num" value="${c.terrains}" ${verrou() ? "disabled" : ""}></div>
-      <div class="field"><label for="f-cre">Créneau par tour (min)</label><input id="f-cre" type="number" inputmode="numeric" min="1" max="120" data-f="creneau" data-t="num" value="${c.creneau}"><p class="help">Jeu + changement de terrain.</p></div>
-      <div class="field"><label for="f-jeu">Durée de jeu (min)</label><input id="f-jeu" type="number" inputmode="numeric" min="1" max="120" data-f="jeu" data-t="num" value="${c.jeu}"></div>
-      <div class="field"><label for="f-cib">Score à atteindre</label><input id="f-cib" type="number" inputmode="numeric" min="0" max="80" data-f="score_cible" data-t="num" value="${c.score_cible}"><p class="help">0 = score libre (match au temps).</p></div>
-    </div>
-    <p class="info" id="fmt-info" style="margin:12px 0 0"></p>
-    ${verrou() ? `<p class="info warn" style="margin:10px 0 0">Des scores ont été saisis : le nombre de terrains et le planning sont verrouillés (remise à zéro possible dans « Suivi »).</p>` : ""}
-    </section>`;
+    </div></section>`;
 }
 function secJoueurs() {
-  const c = ed.cfg, n = c.joueurs.length, k = PL.matchsParTour(n, c.terrains), ap = PL.apercu(n, c.terrains, c.tours);
-  let qual = "";
-  if (c.matchs && c.matchs.length && lastAnalyse) {
-    const a = lastAnalyse, rep = Object.entries(a.repartition).sort((x, y) => y[0] - x[0]).map(([j, nb]) => `${nb} à ${j}`).join(", ");
-    qual = `<div class="qual">
-      <div class="${a.max - a.min <= 1 ? "good" : "warn"}"><b>${a.min === a.max ? a.min : a.min + " ou " + a.max}</b><span>matchs par joueur (${rep})</span></div>
-      <div class="${a.partenairesRepetes ? "warn" : "good"}"><b>${a.partenairesRepetes}</b><span>partenaire${a.partenairesRepetes > 1 ? "s" : ""} retrouvé${a.partenairesRepetes > 1 ? "s" : ""} deux fois</span></div>
-      <div class="${a.adversairesMax <= 1 ? "good" : ""}"><b>${a.adversairesMax}</b><span>fois maximum contre le même adversaire</span></div>
-      <div><b>${a.attenteMax}</b><span>tour${a.attenteMax > 1 ? "s" : ""} de repos d'affilée au maximum</span></div></div>
-      ${planOk() ? "" : `<p class="info warn">Les joueurs, terrains ou tours ont changé depuis la génération : régénérez le planning.</p>`}
-      <details class="more"><summary>Voir le planning complet (${c.matchs.length} matchs)</summary><div style="margin-top:10px">${tablePlanning()}</div></details>`;
-  }
+  const c = ed.cfg;
   return `<section class="card"><h2>Joueurs</h2>
     <p class="lead">Un joueur par ligne, au format « Prénom Nom ». Vous pouvez coller une liste depuis Excel ou un message.${verrou() ? " Des scores ont été saisis : vous pouvez corriger l'orthographe des noms, mais plus en ajouter ou en retirer." : ""}</p>
     <div class="field"><label for="f-pl">Liste des joueurs</label><textarea id="f-pl" rows="12" data-f="joueurs" spellcheck="false" placeholder="Marie Dupont&#10;Paul Martin&#10;…">${esc(ed.joueursTxt)}</textarea><p class="help" id="pl-info"></p></div>
     <div class="row" style="margin-top:8px"><button class="btn ghost small" type="button" data-act="sortpl">Trier par ordre alphabétique</button></div>
     </section>
-    <section class="card"><h2>Planning</h2>
-    <p class="lead">Partenaires tournants : à chaque tour, on change de partenaire et d'adversaires. Le générateur évite de rejouer avec le même partenaire et équilibre le nombre de matchs.</p>
+    ${c.mixte ? `<section class="card"><h2>Hommes et femmes</h2>
+      <p class="lead">Tournoi mixte : chaque équipe associe un homme et une femme. Le sexe est deviné d'après le prénom ; touchez H ou F pour corriger.${verrou() ? " Des scores ont été saisis : le planning est verrouillé." : ""}</p>
+      <p class="info" id="g-info" style="margin:0"></p>
+      <div id="genres"></div></section>` : `<p class="note">Pour un tournoi mixte (un homme et une femme par équipe), choisissez « Mixte » dans l'onglet <button class="linkbtn" type="button" data-act="etab" data-v="format" style="padding:0">Format et planning</button>.</p>`}`;
+}
+function listeGenres() {
+  const c = ed.cfg, L = verrou() ? " disabled" : "";
+  return `<div class="glist">${c.joueurs.map((n, i) => {
+    const g = genreDe(n);
+    return `<div class="gitem${g ? "" : " unk"}"><span class="gn" title="${esc(n)}">${esc(n)}</span><div class="hf" role="group" aria-label="Sexe de ${esc(n)}">
+      <button type="button" data-act="genre" data-i="${i}" data-v="H" title="Homme" aria-pressed="${g === "H"}"${L}>H</button>
+      <button type="button" data-act="genre" data-i="${i}" data-v="F" title="Femme" aria-pressed="${g === "F"}"${L}>F</button></div></div>`;
+  }).join("")}</div>`;
+}
+function secFormat() {
+  const c = ed.cfg, L = verrou() ? " disabled" : "";
+  const genres = c.mixte ? genresListe() : null, n = c.joueurs.length;
+  const k = PL.matchsParTour(n, c.terrains, genres && genres.every(Boolean) ? genres : null), ap = PL.apercu(n, c.terrains, c.tours, genres && genres.every(Boolean) ? genres : null);
+  const cibleDef = n && k ? Math.max(1, ap.mixte ? Math.min(ap.H.bas, ap.F.bas) : ap.bas) : 5;
+  let qual = "";
+  if (c.matchs && c.matchs.length && lastAnalyse) {
+    const a = lastAnalyse, e = x => x.min === x.max ? x.min : `${x.min} ou ${x.max}`, rp = x => Object.entries(x.repartition).sort((u, v) => v[0] - u[0]).map(([j, nb]) => `${nb} à ${j}`).join(", ");
+    const jeux = a.mixte
+      ? `<div class="${a.H.max - a.H.min <= 1 && a.F.max - a.F.min <= 1 ? "good" : "warn"}"><b>${e(a.H)} · ${e(a.F)}</b><span>matchs par homme · par femme (H : ${rp(a.H)} ; F : ${rp(a.F)})</span></div>`
+      : `<div class="${a.max - a.min <= 1 ? "good" : "warn"}"><b>${e(a)}</b><span>matchs par joueur (${rp(a)})</span></div>`;
+    qual = `<div class="qual">${jeux}
+      <div class="${a.partenairesRepetes ? "warn" : "good"}"><b>${a.partenairesRepetes}</b><span>partenaire${a.partenairesRepetes > 1 ? "s" : ""} retrouvé${a.partenairesRepetes > 1 ? "s" : ""} deux fois</span></div>
+      <div class="${a.adversairesMax <= 1 ? "good" : ""}"><b>${a.adversairesMax}</b><span>fois maximum contre le même adversaire</span></div>
+      <div><b>${a.attenteMax}</b><span>tour${a.attenteMax > 1 ? "s" : ""} de repos d'affilée au maximum</span></div></div>
+      ${planOk() ? "" : `<p class="info warn">Les joueurs, terrains, tours ou le type d'équipes ont changé depuis la génération : régénérez le planning.</p>`}
+      <details class="more"><summary>Voir le planning complet (${c.matchs.length} matchs)</summary><div style="margin-top:10px">${tablePlanning()}</div></details>`;
+  }
+  return `<section class="card"><h2>Format et planning</h2>
+    <p class="lead">Tout ce qui organise le tournoi : terrains, durée des matchs, type d'équipes et nombre de tours. Le planning se génère en bas.</p>
+    <h3>Les matchs</h3>
     <div class="grid3">
-      <div class="field"><label for="f-tours">Nombre de tours</label><input id="f-tours" type="number" inputmode="numeric" min="1" max="99" data-f="tours" data-t="num" value="${c.tours}" ${verrou() ? "disabled" : ""}></div>
-      <div class="field"><label for="f-cible">Ou : matchs par joueur</label><div class="row" style="flex-wrap:nowrap"><input id="f-cible" type="number" inputmode="numeric" min="1" max="30" value="${n && k ? Math.max(1, ap.bas) : 5}" ${verrou() ? "disabled" : ""}><button class="btn ghost small" type="button" data-act="suggest" ${verrou() ? "disabled" : ""}>Calculer</button></div></div>
+      <div class="field"><label for="f-ter">Terrains</label><input id="f-ter" type="number" inputmode="numeric" min="1" max="20" data-f="terrains" data-t="num" value="${c.terrains}"${L}></div>
+      <div class="field"><label for="f-cre">Créneau par tour (min)</label><input id="f-cre" type="number" inputmode="numeric" min="1" max="120" data-f="creneau" data-t="num" value="${c.creneau}"><p class="help">Jeu + changement de terrain.</p></div>
+      <div class="field"><label for="f-jeu">Durée de jeu (min)</label><input id="f-jeu" type="number" inputmode="numeric" min="1" max="120" data-f="jeu" data-t="num" value="${c.jeu}"></div>
+      <div class="field"><label for="f-cib">Score à atteindre</label><input id="f-cib" type="number" inputmode="numeric" min="0" max="80" data-f="score_cible" data-t="num" value="${c.score_cible}"><p class="help">0 = score libre (match au temps).</p></div>
+    </div>
+    <h3 class="sub2">Les équipes</h3>
+    <div class="modes" role="radiogroup" aria-label="Type d'équipes">
+      <label class="mode${c.mixte ? "" : " on"}"><input type="radio" name="equipes" value="libre" data-f="equipes"${c.mixte ? "" : " checked"}${L}><b>Partenaires tournants</b><span>À chaque tour, nouveau partenaire et nouveaux adversaires, sans distinction.</span></label>
+      <label class="mode${c.mixte ? " on" : ""}"><input type="radio" name="equipes" value="mixte" data-f="equipes"${c.mixte ? " checked" : ""}${L}><b>Mixte</b><span>Chaque équipe associe un homme et une femme. Sexe à vérifier dans « Joueurs ».</span></label>
+    </div>
+    ${c.mixte ? `<p class="info" id="g-sum" style="margin:10px 0 0"></p>` : ""}
+    <h3 class="sub2">Le planning</h3>
+    <p class="help muted" style="margin:0 0 10px;font-size:13px">Partenaires tournants : le générateur évite de rejouer avec le même partenaire, équilibre le nombre de matchs et varie les adversaires.</p>
+    <div class="grid3">
+      <div class="field"><label for="f-tours">Nombre de tours</label><input id="f-tours" type="number" inputmode="numeric" min="1" max="99" data-f="tours" data-t="num" value="${c.tours}"${L}></div>
+      <div class="field"><label for="f-cible">Ou : matchs par joueur</label><div class="row" style="flex-wrap:nowrap"><input id="f-cible" type="number" inputmode="numeric" min="1" max="30" value="${cibleDef}"${L}><button class="btn ghost small" type="button" data-act="suggest"${L}>Calculer</button></div></div>
     </div>
     <p class="info" id="ap-info" style="margin:12px 0"></p>
-    <button class="btn primary" type="button" data-act="gen" ${verrou() || n < 4 ? "disabled" : ""}>${c.matchs && c.matchs.length ? "Régénérer le planning" : "Générer le planning"}</button>
+    ${verrou() ? `<p class="info warn" style="margin:0 0 12px">Des scores ont été saisis : terrains, type d'équipes, tours et planning sont verrouillés (remise à zéro possible dans « Suivi »).</p>` : ""}
+    <button class="btn primary" type="button" data-act="gen"${verrou() || n < 4 ? " disabled" : ""}>${c.matchs && c.matchs.length ? "Régénérer le planning" : "Générer le planning"}</button>
     ${qual}
     </section>`;
 }
@@ -953,28 +1003,43 @@ function secSuivi() {
 function majCalculs() {
   const c = ed.cfg;
   const sl = $("#slug-link"); if (sl) sl.innerHTML = `Lien : <b>${esc(SITE)}?t=${esc(ed.slug || "…")}</b>`;
-  const fi = $("#fmt-info");
-  if (fi) {
-    const fin = minOf(c.debut) + c.creneau * (c.tours - 1) + c.jeu;
-    fi.innerHTML = `${plural(c.tours, "tour")} de ${c.creneau} min (${c.jeu} min de jeu + ${Math.max(0, c.creneau - c.jeu)} min de changement) : de <b>${hmStr(minOf(c.debut))}</b> à <b>${hmStr(fin)}</b>. ${c.score_cible ? `Matchs en ${c.score_cible} points.` : "Score libre."}`;
-  }
   const pi = $("#pl-info");
   if (pi) {
-    const d = doublons(c.joueurs);
-    pi.innerHTML = `${plural(c.joueurs.length, "joueur")}${d.length ? ` · <span style="color:var(--live);font-weight:700">en double : ${esc(d.join(", "))}</span>` : ""}`;
+    const d = doublons(c.joueurs), g = c.mixte ? compteGenres() : null;
+    pi.innerHTML = `${plural(c.joueurs.length, "joueur")}${g ? ` · ${plural(g.h, "homme")} · ${plural(g.f, "femme")}${g.inc.length ? ` · <span style="color:var(--warn);font-weight:700">${g.inc.length} à préciser</span>` : ""}` : ""}${d.length ? ` · <span style="color:var(--live);font-weight:700">en double : ${esc(d.join(", "))}</span>` : ""}`;
+  }
+  const gl = $("#genres"); if (gl) gl.innerHTML = listeGenres();
+  const gi = $("#g-info"), gs = $("#g-sum");
+  if (gi || gs) {
+    const g = compteGenres();
+    const txt = `<b>${plural(g.h, "homme")}</b> et <b>${plural(g.f, "femme")}</b>${g.inc.length ? ` · <span style="color:var(--warn);font-weight:700">${g.inc.length} à préciser : ${esc(g.inc.join(", "))}</span>` : ""}.`;
+    if (gi) gi.innerHTML = txt + (g.h !== g.f && !g.inc.length ? ` Effectifs inégaux : ${g.h > g.f ? "les femmes" : "les hommes"} joueront un peu plus souvent.` : "");
+    if (gs) gs.innerHTML = txt + ` <button class="linkbtn" type="button" data-act="etab" data-v="joueurs" style="padding:0">Vérifier les joueurs</button>`;
   }
   const gb = document.querySelector('[data-act="gen"]');
   if (gb && !gb.querySelector(".spinner")) gb.disabled = verrou() || c.joueurs.length < 4;
   const ai = $("#ap-info");
   if (ai) {
-    const n = c.joueurs.length, ap = PL.apercu(n, c.terrains, c.tours);
-    if (n < 4) ai.textContent = "Ajoutez au moins 4 joueurs pour générer le planning.";
+    const n = c.joueurs.length, fin = minOf(c.debut) + c.creneau * (c.tours - 1) + c.jeu;
+    const duree = `${plural(c.tours, "tour")} de ${c.creneau} min (${c.jeu} min de jeu + ${Math.max(0, c.creneau - c.jeu)} min de changement) : de <b>${hmStr(minOf(c.debut))}</b> à <b>${hmStr(fin)}</b>. ${c.score_cible ? `Matchs en ${c.score_cible} points.` : "Score libre."}`;
+    const g = c.mixte ? compteGenres() : null;
+    let det;
+    if (n < 4) det = "Ajoutez au moins 4 joueurs pour générer le planning.";
+    else if (g && g.inc.length) det = `Indiquez homme ou femme pour ${plural(g.inc.length, "joueur")} (onglet « Joueurs ») pour calculer la répartition.`;
+    else if (g && (g.h < 2 || g.f < 2)) det = "Un tournoi mixte demande au moins 2 hommes et 2 femmes.";
     else {
-      const rep = ap.nbHaut ? `${n - ap.nbHaut} joueurs à ${ap.bas} matchs et ${ap.nbHaut} à ${ap.haut}` : `${plural(ap.bas, "match")} pour chaque joueur`;
-      const fin = minOf(c.debut) + c.creneau * (c.tours - 1) + c.jeu;
-      const repos = n - ap.k * 4;
-      ai.innerHTML = `${plural(c.tours, "tour")} × ${plural(ap.k, "match")} en même temps = <b>${ap.total} matchs</b> : ${rep}. ${repos > 0 ? `${repos} joueur${repos > 1 ? "s" : ""} au repos à chaque tour. ` : ""}Fin vers <b>${hmStr(fin)}</b>.${ap.k < c.terrains ? ` <br>Seulement ${plural(ap.k, "terrain")} utilisé${ap.k > 1 ? "s" : ""} : il faut 4 joueurs par terrain.` : ""}`;
+      const ap = PL.apercu(n, c.terrains, c.tours, g ? genresListe() : null);
+      const r = (x, mot) => x.nbHaut ? `${plural(x.n - x.nbHaut, mot)} à ${x.bas} et ${x.nbHaut} à ${x.haut} matchs` : `${x.bas} matchs par ${mot}`;
+      if (ap.mixte) {
+        const rh = ap.H.n - 2 * ap.k, rf = ap.F.n - 2 * ap.k;
+        det = `${plural(ap.k, "match")} en même temps = <b>${ap.total} matchs</b> : ${r(ap.H, "homme")} ; ${r(ap.F, "femme")}. ${rh + rf > 0 ? `Au repos à chaque tour : ${[rh && plural(rh, "homme"), rf && plural(rf, "femme")].filter(Boolean).join(" et ")}.` : ""}${ap.k < c.terrains ? ` <br>Seulement ${plural(ap.k, "terrain")} utilisé${ap.k > 1 ? "s" : ""} : il faut 2 hommes et 2 femmes par terrain.` : ""}`;
+      } else {
+        const rep = ap.nbHaut ? `${n - ap.nbHaut} joueurs à ${ap.bas} matchs et ${ap.nbHaut} à ${ap.haut}` : `${plural(ap.bas, "match")} pour chaque joueur`;
+        const repos = n - ap.k * 4;
+        det = `${plural(ap.k, "match")} en même temps = <b>${ap.total} matchs</b> : ${rep}. ${repos > 0 ? `${repos} joueur${repos > 1 ? "s" : ""} au repos à chaque tour.` : ""}${ap.k < c.terrains ? ` <br>Seulement ${plural(ap.k, "terrain")} utilisé${ap.k > 1 ? "s" : ""} : il faut 4 joueurs par terrain.` : ""}`;
+      }
     }
+    ai.innerHTML = `${duree}<br>${det}`;
   }
   const ex = $("#cl-ex");
   if (ex) ex.textContent = CL.expliquer(c.classement, c.score_cible, c.classement.moyenne === "oui" || (c.classement.moyenne === "auto" && planInegal())) + exempleBonus();
@@ -1004,6 +1069,7 @@ function setField(el) {
     c.joueurs = list;
   }
   else if (f === "mode") { c.classement.mode = v; redraw = true; }
+  else if (f === "equipes") { if (verrou()) return; c.mixte = v === "mixte"; redraw = true; }
   else if (f.startsWith("cl.")) { c.classement[f.slice(3)] = v; if (f === "cl.bonus_type") redraw = true; }
   else if (/^dep\d$/.test(f)) { const d = [0, 1, 2].map(i => i === Number(f[3]) ? v : (c.classement.departages[i] || "")); c.classement.departages = d.filter(Boolean).filter((x, i, a) => a.indexOf(x) === i); redraw = true; }
   else if (f === "v.actif") { c.vote.actif = v; redraw = true; }
@@ -1026,14 +1092,15 @@ let dirtyVote = false;
 
 async function enregistrer() {
   const c = ed.cfg, pb = problemes();
-  const bloquants = pb.filter(([k, m]) => k === "infos" || m.startsWith("Noms en double") || (ed.statut !== "brouillon"));
+  const bloquants = pb.filter(([k, , bloque]) => k === "infos" || bloque || ed.statut !== "brouillon");
   if (bloquants.length) {
     edTab = bloquants[0][0]; renderEdit();
-    toast(ed.statut !== "brouillon" && !pb.some(([k]) => k === "infos") ? `Pour publier : ${bloquants[0][1]}` : bloquants[0][1]);
+    toast(ed.statut !== "brouillon" && !pb.some(([k, , bloque]) => k === "infos" || bloque) ? `Pour publier : ${bloquants[0][1]}` : bloquants[0][1]);
     return;
   }
   if (c.vote.actif && ed.voteDate && ed.voteHeure) c.vote.resultats_a = new Date(FP.versUtc(ed.voteDate, ed.voteHeure, c.fuseau)).toISOString();
   c.nom = cleanName(c.nom); c.club = cleanName(c.club || "");
+  const gardes = {}; for (const j of c.joueurs) { const kk = fold(j); if (c.genres[kk]) gardes[kk] = c.genres[kk]; } c.genres = gardes;
   const body = { slug: ed.slug, nom: c.nom, jour: c.date, statut: ed.statut, config: c, updated_at: new Date().toISOString() };
   const btn = $("#b-save"); btn.disabled = true; btn.innerHTML = `<span class="spinner"></span>`;
   try {
@@ -1056,12 +1123,14 @@ function generer() {
   const c = ed.cfg, n = c.joueurs.length;
   if (verrou()) return;
   if (n < 4) { toast("Il faut au moins 4 joueurs"); return; }
+  const genres = c.mixte ? genresListe() : null;
+  if (genres && genres.some(g => !g)) { toast("Indiquez homme ou femme pour chaque joueur (onglet Joueurs)"); return; }
   if (c.matchs && c.matchs.length && !confirm("Remplacer le planning actuel par un nouveau ?")) return;
   const btn = document.querySelector('[data-act="gen"]'); if (btn) { btn.disabled = true; btn.innerHTML = `<span class="spinner"></span> Calcul…`; }
   setTimeout(() => {
     try {
-      const r = PL.generer({ joueurs: n, terrains: c.terrains, tours: c.tours });
-      c.matchs = r.matchs; c.plan = { n, terrains: c.terrains, tours: c.tours, graine: r.graine }; lastAnalyse = r.analyse; dirty = true;
+      const r = PL.generer({ joueurs: n, terrains: c.terrains, tours: c.tours, genres });
+      c.matchs = r.matchs; c.plan = { n, terrains: c.terrains, tours: c.tours, graine: r.graine, mixte: !!genres, ...(genres ? { genres: genres.join("") } : {}) }; lastAnalyse = r.analyse; dirty = true;
       renderSection(); toast("Planning généré");
       const d = document.querySelector("details.more"); if (d) d.open = true;
     } catch (x) { toast(x.message); if (btn) { btn.disabled = false; btn.textContent = "Générer le planning"; } }
@@ -1119,7 +1188,8 @@ document.addEventListener("click", e => {
   else if (a === "etab") { edTab = b.dataset.v; renderEdit(); if (edTab === "suivi" && ed.id) chargerSuivi(); }
   else if (a === "save") enregistrer();
   else if (a === "gen") generer();
-  else if (a === "suggest") { const cible = Math.max(1, Number($("#f-cible").value) || 1); c.tours = Math.max(1, PL.toursPour(c.joueurs.length, c.terrains, cible)); dirty = true; renderSection(); }
+  else if (a === "suggest") { const cible = Math.max(1, Number($("#f-cible").value) || 1), g = c.mixte ? genresListe() : null; if (g && g.some(x => !x)) { toast("Indiquez d'abord homme ou femme pour chaque joueur"); return; } c.tours = Math.max(1, PL.toursPour(c.joueurs.length, c.terrains, cible, g)); dirty = true; renderSection(); }
+  else if (a === "genre") { if (verrou()) return; const nom = c.joueurs[Number(b.dataset.i)]; if (!nom) return; c.genres[fold(nom)] = b.dataset.v; dirty = true; majCalculs(); }
   else if (a === "sortpl") { const l = [...c.joueurs].sort((x, y) => x.localeCompare(y, "fr")); if (c.matchs && c.matchs.length && !confirm("Trier change l'ordre des joueurs : le planning devra être régénéré. Continuer ?")) return; if (verrou()) { toast("Impossible : des scores ont été saisis"); return; } c.joueurs = l; ed.joueursTxt = l.join("\n"); dirty = true; renderSection(); }
   else if (a === "catadd") { c.vote.categories.push({ e: "🏅", t: "", q: "", d: "" }); dirty = true; renderSection(); const el = $(`#c-t${c.vote.categories.length - 1}`); if (el) el.focus(); }
   else if (a === "catdel") { const i = Number(b.dataset.i); if (!confirm(`Supprimer la catégorie « ${c.vote.categories[i].t || "sans titre"} » ?`)) return; c.vote.categories.splice(i, 1); dirty = true; renderSection(); }
