@@ -1217,6 +1217,13 @@ document.addEventListener("click", e => {
   else if (a === "delete") supprimer();
   else if (a === "hidephoto") masquerPhoto(id);
 });
+// En quittant la liste des joueurs : on retire les lignes vides et les espaces superflus
+document.addEventListener("focusout", e => {
+  if (view !== "edit" || !e.target || e.target.id !== "f-pl") return;
+  const propre = e.target.value.split(/\r?\n/).map(cleanName).filter(Boolean).join("\n");
+  if (propre === e.target.value) return;
+  e.target.value = propre; ed.joueursTxt = propre; majCalculs();
+});
 document.addEventListener("scroll", e => { if (e.target && e.target.id === "f-pl") synchroGenres(); }, true);
 window.addEventListener("beforeunload", e => { if (view === "edit" && dirty) { e.preventDefault(); e.returnValue = ""; } });
 
